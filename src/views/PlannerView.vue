@@ -26,6 +26,8 @@ const locations = ref([]), summary = ref({ total: 0, categories: {} }), loading 
 const panelOpen = ref(true), focusPlace = ref(null), previewPlace = ref(null), startDate = ref(today), endDate = ref(defaultEndDate)
 const previewPosition = ref(null)
 const weather = ref([]), weatherFallback = ref(false), weatherLoading = ref(false), weatherError = ref('')
+const selectedDate = ref(today)
+plannerStore.setDate(today)
 const categoryStrip = ref(null), categoryDragging = ref(false)
 const courseDock = ref(null)
 const draggedPlace = ref(null), dragPoint = ref({ x: 0, y: 0 }), dragOverDock = ref(false)
@@ -35,6 +37,15 @@ const saving = ref(false), resultMessage = ref('')
 const confirmOpen = ref(false), confirmError = ref('')
 const aiOpen = ref(false), aiLoading = ref(false), aiError = ref(''), aiResult = ref(null)
 const visiblePlaces = computed(() => locations.value.slice(0, 30))
+const courseDays = computed(() => {
+  const days = [], current = new Date(`${startDate.value}T00:00:00`), last = new Date(`${endDate.value}T00:00:00`)
+  while (current <= last && days.length < 5) {
+    days.push(`${current.getFullYear()}-${String(current.getMonth() + 1).padStart(2, '0')}-${String(current.getDate()).padStart(2, '0')}`)
+    current.setDate(current.getDate() + 1)
+  }
+  return days
+})
+const courseStops = computed(() => courseDays.value.flatMap((day) => plannerStore.stopsByDate[day] || []))
 let loadSequence = 0
 let focusSequence = 0
 let categoryDragStartX = 0, categoryDragScrollLeft = 0, categoryDragMoved = false, suppressCategoryClickUntil = 0
@@ -200,7 +211,14 @@ async function loadWeather(value = startDate.value, last = endDate.value) {
     weatherLoading.value = false
   }
 }
-function changeTripDates({ start, end }) { loadWeather(start, end) }
+function selectTripDate(value) {
+  selectedDate.value = value
+  plannerStore.setDate(value)
+}
+function changeTripDates({ start, end }) {
+  selectTripDate(start)
+  loadWeather(start, end)
+}
 async function analyzeCourse() {
   if (plannerStore.stops.length < 2) return
   aiOpen.value = true; aiLoading.value = true; aiError.value = ''; aiResult.value = null
@@ -231,9 +249,10 @@ async function loadCourseForEdit() {
     const course = await api(`/courses/${courseId}`)
     editingCourseId.value = courseId
     startDate.value = course.start_date
-    const courseEnd = new Date(`${course.start_date}T00:00:00`); courseEnd.setDate(courseEnd.getDate() + Number(course.duration || 1) - 1)
+    const courseEnd = new Date(`${course.start_date}T00:00:00`); courseEnd.setDate(courseEnd.getDate() + Math.min(Number(course.duration || 1), 5) - 1)
     endDate.value = `${courseEnd.getFullYear()}-${String(courseEnd.getMonth() + 1).padStart(2, '0')}-${String(courseEnd.getDate()).padStart(2, '0')}`
-    plannerStore.replace(course.places)
+    selectTripDate(course.start_date)
+    plannerStore.replaceDays(course.daily_places || { [course.start_date]: course.places })
     initialForm.value = {
       title: course.title,
       description: course.description || '',
@@ -246,7 +265,15 @@ async function loadCourseForEdit() {
   }
 }
 async function saveCourse(form) {
-  if (plannerStore.stops.length < 2) return
+  const duration = Math.round((new Date(`${endDate.value}T00:00:00`) - new Date(`${form.start_date}T00:00:00`)) / 86400000) + 1
+  const dailyPlaces = {}
+  for (let offset = 0; offset < duration; offset += 1) {
+    const day = new Date(`${form.start_date}T00:00:00`); day.setDate(day.getDate() + offset)
+    const key = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`
+    dailyPlaces[key] = (plannerStore.stopsByDate[key] || []).map(({ contentid, title, category, addr1, firstimage, mapx, mapy }) => ({ contentid, title, category, addr1: addr1 || '', firstimage: firstimage || '', mapx, mapy }))
+  }
+  const allPlaces = Object.values(dailyPlaces).flat()
+  if (allPlaces.length < 2) return
   saving.value = true; resultMessage.value = ''
   try {
     const payload = {
@@ -254,8 +281,9 @@ async function saveCourse(form) {
       description: form.description,
       password: form.password,
       start_date: form.start_date,
-      duration: Math.round((new Date(`${endDate.value}T00:00:00`) - new Date(`${form.start_date}T00:00:00`)) / 86400000) + 1,
-      places: plannerStore.stops.map(({ contentid, title, category, addr1, firstimage, mapx, mapy }) => ({ contentid, title, category, addr1: addr1 || '', firstimage: firstimage || '', mapx, mapy })),
+      duration,
+      places: allPlaces,
+      daily_places: dailyPlaces,
     }
     const endpoint = editingCourseId.value ? `/courses/${editingCourseId.value}` : '/courses'
     const result = await api(endpoint, { method: editingCourseId.value ? 'PUT' : 'POST', body: JSON.stringify(payload) })
@@ -275,8 +303,8 @@ async function saveCourse(form) {
   }
 }
 function openCourseConfirm() {
-  if (plannerStore.stops.length < 2) {
-    plannerStore.notify('코스를 확정하려면 장소를 2곳 이상 담아주세요.')
+  if (courseStops.value.length < 2) {
+    plannerStore.notify('전체 일정에 장소를 2곳 이상 담아주세요.')
     return
   }
   confirmError.value = ''
@@ -290,7 +318,7 @@ async function confirmCourse(form) {
     return
   }
   confirmOpen.value = false
-  plannerStore.clear()
+  plannerStore.clearAll()
   await router.push('/trips')
 }
 onMounted(async () => {
@@ -310,7 +338,7 @@ onBeforeUnmount(() => {
 <template>
   <section class="route-planner-view" :class="{ 'panel-collapsed': !panelOpen }">
     <PlannerKakaoMap :places="locations" :stops="plannerStore.stops" :ghost-place="plannerStore.lastRemoved" :focus-place="focusPlace" @select="selectPlace" @focus-complete="showFocusedPlace" @focus-position="updatePreviewPosition" @clear-preview="clearPreview" @drag-candidate="startPlaceDragAt" @place-context="openContextMenu" />
-    <PlannerTripPanel :start-date="startDate" :end-date="endDate" :weather="weather" :loading="weatherLoading" :error="weatherError" :fallback="weatherFallback" @date-change="changeTripDates" @retry="loadWeather()" />
+    <PlannerTripPanel :start-date="startDate" :end-date="endDate" :selected-date="selectedDate" :weather="weather" :loading="weatherLoading" :error="weatherError" :fallback="weatherFallback" @date-change="changeTripDates" @selected-date-change="selectTripDate" @retry="loadWeather()" />
     <Transition name="route-panel">
       <aside v-if="panelOpen" class="route-explore-panel">
         <button class="route-panel-close" type="button" aria-label="장소 패널 닫기" title="장소 패널 닫기" @click="panelOpen = false">×</button>
@@ -349,7 +377,7 @@ onBeforeUnmount(() => {
       <button class="route-preview-close" type="button" aria-label="장소 미리보기 닫기" @click="clearPreview">×</button>
     </article>
     <div class="route-map-status"><i></i><span>장소 {{ locations.length.toLocaleString() }}곳 · 선택 순서대로 직선 연결</span></div>
-    <PlannerCourseDock ref="courseDock" :analyzing="aiLoading" :external-drag-active="!!draggedPlace" :external-drag-over="dragOverDock" @select="selectPlace" @analyze="analyzeCourse" @confirm="openCourseConfirm" />
+    <PlannerCourseDock ref="courseDock" :selected-date="selectedDate" :total-stop-count="courseStops.length" :analyzing="aiLoading" :external-drag-active="!!draggedPlace" :external-drag-over="dragOverDock" @select="selectPlace" @analyze="analyzeCourse" @confirm="openCourseConfirm" />
     <div v-if="draggedPlace" class="route-place-drag-ghost" :style="{ left: `${dragPoint.x}px`, top: `${dragPoint.y}px` }"><small>{{ draggedPlace.category }}</small><strong>{{ draggedPlace.title }}</strong><span>{{ dragOverDock ? '여기에 놓아 코스에 담기' : '코스 장바구니로 끌어보세요' }}</span></div>
     <nav v-if="contextMenu" class="route-place-context" :style="{ left: `${contextMenu.x}px`, top: `${contextMenu.y}px` }" aria-label="장소 코스 메뉴" @click.stop @contextmenu.prevent>
       <strong>{{ contextMenu.place.title }}</strong>
@@ -359,6 +387,6 @@ onBeforeUnmount(() => {
     <PlannerAiPanel v-if="aiOpen" :result="aiResult" :loading="aiLoading" :error="aiError" @close="aiOpen = false" @apply="applyAiOrder" />
   </section>
   <PlannerCourseDrawer :start-date="startDate" :weather="weather" :weather-fallback="weatherFallback" :editing-course-id="editingCourseId" :initial-form="initialForm" :saving="saving" :result-message="resultMessage" @date-change="(value) => loadWeather(value, endDate)" @save="saveCourse" />
-  <PlannerCourseConfirmModal v-if="confirmOpen" :start-date="startDate" :end-date="endDate" :places="plannerStore.stops" :saving="saving" :error="confirmError" @close="confirmOpen = false" @save="confirmCourse" />
+  <PlannerCourseConfirmModal v-if="confirmOpen" :start-date="startDate" :end-date="endDate" :places="courseStops" :saving="saving" :error="confirmError" @close="confirmOpen = false" @save="confirmCourse" />
   <Transition name="route-toast"><div v-if="plannerStore.toast" class="route-toast" role="status">{{ plannerStore.toast }}</div></Transition>
 </template>

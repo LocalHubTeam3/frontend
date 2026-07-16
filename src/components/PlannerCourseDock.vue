@@ -2,12 +2,13 @@
 import { computed, ref } from 'vue'
 import { plannerStore } from '../plannerStore'
 
-defineProps({ analyzing: Boolean, externalDragActive: Boolean, externalDragOver: Boolean })
+const props = defineProps({ selectedDate: { type: String, required: true }, totalStopCount: { type: Number, default: 0 }, analyzing: Boolean, externalDragActive: Boolean, externalDragOver: Boolean })
 const emit = defineEmits(['select', 'analyze', 'confirm'])
 const expanded = ref(true)
 const draggedIndex = ref(null)
 let lastDragX = 0
 const totalHours = computed(() => Math.round(plannerStore.stops.reduce((sum, stop) => sum + Number(stop.stay_minutes || 0), 0) / 30) / 2)
+const selectedDateLabel = computed(() => new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', weekday: 'short' }).format(new Date(`${props.selectedDate}T00:00:00`)))
 
 function startDrag(event, index) {
   draggedIndex.value = index
@@ -45,11 +46,11 @@ defineExpose({ containsPoint })
   <section ref="dock" class="route-course-dock" :class="{ populated: plannerStore.stops.length, collapsed: !expanded, 'external-drag-active': externalDragActive, 'external-drag-over': externalDragOver }" aria-label="코스 장바구니">
     <div v-if="externalDragActive" class="route-external-drop-guide">{{ externalDragOver ? '놓아서 코스에 담기' : '장소를 이곳으로 끌어오세요' }}</div>
     <header>
-      <div><b>코스 장바구니</b><small>{{ plannerStore.stops.length ? `${plannerStore.stops.length}곳 · 약 ${totalHours}시간` : '지도와 장소 목록에서 여행지를 담아보세요' }}</small></div>
+      <div><b>코스 장바구니 <em>{{ selectedDateLabel }}</em></b><small>{{ plannerStore.stops.length ? `${plannerStore.stops.length}곳 · 약 ${totalHours}시간` : '선택한 날짜에 여행지를 담아보세요' }}</small></div>
       <div>
         <button v-if="plannerStore.stops.length" class="route-dock-clear" type="button" @click="plannerStore.clear()">비우기</button>
         <button v-if="plannerStore.stops.length >= 2" class="route-dock-ai" type="button" :disabled="analyzing" @click="emit('analyze')">{{ analyzing ? '분석 중...' : '✦ AI 분석' }}</button>
-        <button v-if="plannerStore.stops.length >= 2" class="route-dock-confirm" type="button" @click="emit('confirm')">✓ 코스 확정하기</button>
+        <button v-if="totalStopCount >= 2" class="route-dock-confirm" type="button" @click="emit('confirm')">✓ 코스 확정하기</button>
         <button class="route-dock-toggle" type="button" :disabled="!plannerStore.stops.length" :aria-label="expanded ? '장바구니 접기' : '장바구니 펼치기'" @click="expanded = !expanded">{{ expanded ? '⌄' : '⌃' }}</button>
       </div>
     </header>

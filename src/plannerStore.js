@@ -15,20 +15,43 @@ function normalizePlace(place) {
   }
 }
 
-function loadSavedPlaces() {
+function loadSavedCourse() {
   try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]')
-    return Array.isArray(saved) ? saved.map(normalizePlace).filter((place) => place.contentid) : []
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}')
+    if (Array.isArray(saved)) return { legacy: saved.map(normalizePlace).filter((place) => place.contentid), days: {} }
+    const source = saved?.days || saved
+    const days = Object.fromEntries(Object.entries(source || {}).map(([day, places]) => [
+      day, Array.isArray(places) ? places.map(normalizePlace).filter((place) => place.contentid) : [],
+    ]))
+    return { legacy: [], days }
   } catch {
-    return []
+    return { legacy: [], days: {} }
   }
 }
 
+const savedCourse = loadSavedCourse()
+
 export const plannerStore = reactive({
-  stops: loadSavedPlaces(),
+  selectedDate: '',
+  stopsByDate: savedCourse.days,
+  legacyStops: savedCourse.legacy,
+  get stops() {
+    return this.stopsByDate[this.selectedDate] || []
+  },
+  get allStops() {
+    return Object.values(this.stopsByDate).flat()
+  },
   lastRemoved: null,
   drawerOpen: false,
   toast: '',
+  setDate(date) {
+    if (!date) return
+    this.selectedDate = date
+    if (!this.stopsByDate[date]) {
+      this.stopsByDate[date] = this.legacyStops.length ? this.legacyStops.splice(0) : []
+    }
+    this.lastRemoved = null
+  },
   add(place) {
     const normalized = normalizePlace(place)
     if (this.stops.some((item) => item.contentid === normalized.contentid)) {
@@ -45,7 +68,7 @@ export const plannerStore = reactive({
     const removed = this.stops.find((item) => item.contentid === normalizedId)
     if (!removed) return false
     this.lastRemoved = removed
-    this.stops = this.stops.filter((item) => item.contentid !== normalizedId)
+    this.stopsByDate[this.selectedDate] = this.stops.filter((item) => item.contentid !== normalizedId)
     return true
   },
   move(from, to) {
@@ -53,14 +76,26 @@ export const plannerStore = reactive({
     const next = [...this.stops]
     const [moved] = next.splice(from, 1)
     next.splice(to, 0, moved)
-    this.stops = next
+    this.stopsByDate[this.selectedDate] = next
   },
-  replace(places) {
-    this.stops = places.map(normalizePlace).filter((place) => place.contentid)
+  replace(places, date = this.selectedDate) {
+    if (!date) return
+    this.stopsByDate[date] = places.map(normalizePlace).filter((place) => place.contentid)
+    this.lastRemoved = null
+  },
+  replaceDays(days) {
+    this.stopsByDate = Object.fromEntries(Object.entries(days || {}).map(([day, places]) => [
+      day, places.map(normalizePlace).filter((place) => place.contentid),
+    ]))
+    if (this.selectedDate && !this.stopsByDate[this.selectedDate]) this.stopsByDate[this.selectedDate] = []
     this.lastRemoved = null
   },
   clear() {
-    this.stops = []
+    if (this.selectedDate) this.stopsByDate[this.selectedDate] = []
+    this.lastRemoved = null
+  },
+  clearAll() {
+    this.stopsByDate = this.selectedDate ? { [this.selectedDate]: [] } : {}
     this.lastRemoved = null
   },
   dismissRemoved() {
@@ -74,7 +109,7 @@ export const plannerStore = reactive({
 })
 
 watch(
-  () => plannerStore.stops,
-  (stops) => localStorage.setItem(STORAGE_KEY, JSON.stringify(stops)),
+  () => plannerStore.stopsByDate,
+  (days) => localStorage.setItem(STORAGE_KEY, JSON.stringify({ days })),
   { deep: true },
 )
