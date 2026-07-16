@@ -3,78 +3,12 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="LocalHub 서울 관광 데이터 API 데모" />
-    <title>LocalHub · 서울 장소 둘러보기</title>
-    <link rel="stylesheet" href="./styles.css" />
-    <link rel="stylesheet" href="./shared/chat-widget.css" />
+    <meta name="description" content="서울의 장소를 발견하고 나만의 여행 코스를 만드는 LocalHub" />
+    <title>LocalHub Seoul</title>
   </head>
   <body>
-    <header class="hero">
-      <nav class="nav" aria-label="주요 메뉴">
-        <a class="brand" href="./">LOCAL<span>HUB</span></a>
-        <div>
-          <a class="api-link" href="./map/">지도 보기</a>
-          <a class="api-link" href="http://localhost:8000/docs" target="_blank" rel="noreferrer">API 문서 ↗</a>
-        </div>
-      </nav>
-      <div class="hero-content">
-        <p class="eyebrow">SEOUL TRAVEL DATA</p>
-        <h1>서울의 새로운 장소를<br />가볍게 발견해 보세요.</h1>
-        <p class="hero-copy">한국관광공사 TourAPI 데이터를 LocalHub API로 불러오는 독립형 프론트엔드 예시입니다.</p>
-      </div>
-    </header>
-
-    <main>
-      <section class="search-panel" aria-label="장소 검색">
-        <form id="search-form" class="search-form">
-          <label class="search-box">
-            <span aria-hidden="true">⌕</span>
-            <input id="search-input" type="search" maxlength="100" placeholder="장소명이나 주소를 검색해 보세요" autocomplete="off" />
-          </label>
-          <label class="select-box">
-            <span>분류</span>
-            <select id="type-select">
-              <option value="">전체 장소</option>
-              <option value="12">관광지</option>
-              <option value="14">문화시설</option>
-              <option value="15">축제·공연·행사</option>
-              <option value="25">여행코스</option>
-              <option value="28">레포츠</option>
-              <option value="32">숙박</option>
-              <option value="38">쇼핑</option>
-            </select>
-          </label>
-          <button type="submit">검색</button>
-        </form>
-      </section>
-
-      <section class="results" aria-live="polite">
-        <div class="section-heading">
-          <div>
-            <p class="eyebrow dark">PLACES</p>
-            <h2>서울 장소</h2>
-          </div>
-          <p id="result-count">데이터를 불러오는 중입니다.</p>
-        </div>
-        <div id="status" class="status" hidden></div>
-        <div id="place-grid" class="place-grid" aria-label="장소 목록"></div>
-        <div class="pagination">
-          <button id="prev-button" type="button" aria-label="이전 페이지">← 이전</button>
-          <span id="page-label">1 / 1</span>
-          <button id="next-button" type="button" aria-label="다음 페이지">다음 →</button>
-        </div>
-      </section>
-    </main>
-
-    <footer>
-      <strong>LOCALHUB</strong>
-      <p>이 서비스는 한국관광공사 Tour API(TourAPI 4.0)의 데이터를 활용하였습니다.</p>
-      <a href="https://www.data.go.kr/data/15101578/openapi.do" target="_blank" rel="noreferrer">출처: 한국관광공사 · 공공누리 제3유형</a>
-    </footer>
-
-    <script src="./config.js"></script>
-    <script src="./api.js"></script>
-    <script src="./app.js"></script>
-    <script src="./shared/chat-widget.js"></script>
+    <div id="app"></div>
+    <script type="module" src="/src/main.js"></script>
   </body>
 </html>
+

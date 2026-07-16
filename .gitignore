@@ -1,5 +1,14 @@
-.DS_Store
-Thumbs.db
+# Local credentials
+.env
+.env.*
+!.env.example
+
+# Dependencies and build output
 node_modules/
 dist/
-.env
+
+# Local tooling
+*.log
+.DS_Store
+.vscode/
+.idea/
